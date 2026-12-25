@@ -6,6 +6,7 @@ import org.opencv.core.*
 import org.opencv.imgproc.Imgproc
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 
 /** Detects the board once, then tracks every slot while cards turn face-up. */
 class GameBoardDetector {
@@ -56,8 +57,9 @@ class GameBoardDetector {
 
             val cachedValid = cachedSlots.isNotEmpty() &&
                 cachedWidth == bitmap.width && cachedHeight == bitmap.height
-            val shouldRebuild = !cachedValid || (unique.size >= 3 && layoutChanged(unique))
-            if (shouldRebuild) {
+            // Lock the board only once. Rebuilding from remaining purple backs
+            // after cards turn face-up creates a new, often incorrect grid.
+            if (!cachedValid) {
                 if (!buildGrid(unique, bitmap.width, bitmap.height)) return null
             }
             if (cachedSlots.size < 4) return null
@@ -98,17 +100,29 @@ class GameBoardDetector {
     }
 
     private fun buildGrid(rects: List<Rect>, width: Int, height: Int): Boolean {
-        if (rects.size < 2) return false
+        // A real memory board contains several similarly sized card backs.
+        // Tiny UI decorations or a few purple buttons must never become a board.
+        if (rects.size < 6) return false
         val medianW = rects.map { it.width }.sorted()[rects.size / 2].toDouble()
         val medianH = rects.map { it.height }.sorted()[rects.size / 2].toDouble()
         val xs = cluster(rects.map { it.x + it.width / 2.0 }, medianW * 0.55)
         val ys = cluster(rects.map { it.y + it.height / 2.0 }, medianH * 0.55)
-        if (xs.size < 2 || ys.isEmpty()) return false
+        if (xs.size < 2 || ys.size < 2) return false
         val spacingX = medianSpacing(xs)
         val spacingY = if (ys.size > 1) medianSpacing(ys) else medianH * 1.2
         val cols = ((xs.last() - xs.first()) / spacingX).toInt() + 1
         val rows = if (ys.size > 1) ((ys.last() - ys.first()) / spacingY).toInt() + 1 else 1
-        if (cols !in 2..20 || rows !in 1..15 || cols * rows !in 4..200) return false
+        if (cols !in 2..10 || rows !in 2..6 || cols * rows !in 6..30) return false
+
+        // Reject irregular or sparse arrangements instead of inventing missing
+        // card positions across the whole screen.
+        val expected = cols * rows
+        val occupancy = rects.size.toDouble() / expected.toDouble()
+        if (occupancy !in 0.72..1.20) return false
+
+        val spacingXError = xs.zipWithNext { a, b -> abs((b - a) - spacingX) }.maxOrNull() ?: 0.0
+        val spacingYError = ys.zipWithNext { a, b -> abs((b - a) - spacingY) }.maxOrNull() ?: 0.0
+        if (spacingXError > medianW * 0.42 || spacingYError > medianH * 0.42) return false
 
         val slots = ArrayList<Slot>()
         for (row in 0 until rows) for (col in 0 until cols) {
@@ -121,7 +135,7 @@ class GameBoardDetector {
             if (right <= left || bottom <= top) continue
             slots.add(Slot(Point(cx, cy), Rect(left, top, right - left, bottom - top)))
         }
-        if (slots.size < 4) return false
+        if (slots.size != expected) return false
         cachedSlots = slots
         cachedColumns = cols
         cachedRows = rows
