@@ -8,19 +8,22 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** Detects real card-back contours and locks their individual bounds for the round. */
+/** Color-independent card edge detector with a per-position face-down image baseline. */
 class GameBoardDetector {
     data class Card(val index: Int, val center: Point, val bounds: Rect, var faceUp: Boolean = false)
     data class Board(val cards: List<Card>, val columns: Int, val rows: Int, val width: Int, val height: Int)
-
     private data class Slot(val center: Point, val bounds: Rect)
+
     private var cachedSlots: List<Slot> = emptyList()
     private var cachedColumns = 0
     private var cachedRows = 0
     private var cachedWidth = 0
     private var cachedHeight = 0
+    private val faceDownReference = HashMap<Int, Mat>()
 
     fun reset() {
+        faceDownReference.values.forEach { it.release() }
+        faceDownReference.clear()
         cachedSlots = emptyList()
         cachedColumns = 0
         cachedRows = 0
@@ -30,91 +33,134 @@ class GameBoardDetector {
 
     fun detect(bitmap: Bitmap): Board? {
         val src = Mat()
-        val hsv = Mat()
-        val mask = Mat()
-        val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0))
+        val gray = Mat()
+        val edges = Mat()
+        val closed = Mat()
+        val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(5.0, 5.0))
         val hierarchy = Mat()
         val contours = ArrayList<MatOfPoint>()
         try {
             Utils.bitmapToMat(bitmap, src)
-            Imgproc.cvtColor(src, hsv, Imgproc.COLOR_RGBA2RGB)
-            Imgproc.cvtColor(hsv, hsv, Imgproc.COLOR_RGB2HSV)
-            Core.inRange(hsv, Scalar(125.0, 85.0, 60.0), Scalar(170.0, 255.0, 255.0), mask)
-            Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_CLOSE, kernel)
-            Imgproc.findContours(mask, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            Imgproc.cvtColor(src, gray, Imgproc.COLOR_RGBA2GRAY)
+            Imgproc.GaussianBlur(gray, gray, Size(5.0, 5.0), 0.0)
+            // Detect outer card borders from luminance edges, not purple fill.
+            Imgproc.Canny(gray, edges, 35.0, 110.0)
+            Imgproc.morphologyEx(edges, closed, Imgproc.MORPH_CLOSE, kernel)
+            Imgproc.findContours(closed, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
 
             val candidates = contours.mapNotNull { contour ->
                 val r = Imgproc.boundingRect(contour)
-                val area = r.width * r.height
+                val rectArea = r.width.toDouble() * r.height
                 val ratio = r.width.toDouble() / max(1, r.height)
-                if (area > bitmap.width * bitmap.height * 0.0015 &&
-                    area < bitmap.width * bitmap.height * 0.12 && ratio in 0.42..2.20) r else null
-            }.sortedByDescending { it.width * it.height }
+                if (r.width < bitmap.width * 0.035 || r.height < bitmap.height * 0.055 ||
+                    rectArea < bitmap.width * bitmap.height * 0.002 ||
+                    rectArea > bitmap.width * bitmap.height * 0.18 ||
+                    ratio !in 0.38..2.5) return@mapNotNull null
+
+                val curve = MatOfPoint2f(*contour.toArray())
+                val approx = MatOfPoint2f()
+                Imgproc.approxPolyDP(curve, approx, Imgproc.arcLength(curve, true) * 0.035, true)
+                val points = approx.total()
+                val contourArea = abs(Imgproc.contourArea(contour))
+                curve.release()
+                approx.release()
+                if (points !in 4L..10L || contourArea / rectArea < 0.42) null else r
+            }
 
             val cachedValid = cachedSlots.isNotEmpty() &&
                 cachedWidth == bitmap.width && cachedHeight == bitmap.height
-            // Card rows are staggered/irregular in some levels. Keep each detected
-            // card contour; never synthesize missing cells from a rectangular grid.
-            if (!cachedValid && !buildSlots(candidates, bitmap.width, bitmap.height)) return null
+            if (!cachedValid) {
+                reset()
+                if (!buildSlots(candidates, bitmap.width, bitmap.height)) return null
+            }
             if (cachedSlots.size < 4) return null
 
             val cards = cachedSlots.mapIndexed { index, slot ->
-                val x = slot.bounds.x.coerceIn(0, mask.cols() - 1)
-                val y = slot.bounds.y.coerceIn(0, mask.rows() - 1)
-                val w = slot.bounds.width.coerceAtMost(mask.cols() - x).coerceAtLeast(1)
-                val h = slot.bounds.height.coerceAtMost(mask.rows() - y).coerceAtLeast(1)
-                val roi = mask.submat(Rect(x, y, w, h))
-                val purpleRatio = Core.countNonZero(roi).toDouble() / (w * h)
-                roi.release()
-                Card(index, slot.center, slot.bounds, purpleRatio < 0.20)
+                val sample = sampleCard(src, slot.bounds)
+                val baseline = faceDownReference[index]
+                val faceUp = if (baseline == null) {
+                    faceDownReference[index] = sample
+                    false
+                } else {
+                    val difference = normalizedDifference(baseline, sample)
+                    sample.release()
+                    difference > 0.145
+                }
+                Card(index, slot.center, slot.bounds, faceUp)
             }
             return Board(cards, cachedColumns, cachedRows, bitmap.width, bitmap.height)
         } finally {
             contours.forEach { it.release() }
             hierarchy.release()
             src.release()
-            hsv.release()
-            mask.release()
+            gray.release()
+            edges.release()
+            closed.release()
             kernel.release()
         }
     }
 
+    private fun sampleCard(source: Mat, bounds: Rect): Mat {
+        val insetX = (bounds.width * 0.12).toInt()
+        val insetY = (bounds.height * 0.12).toInt()
+        val x = (bounds.x + insetX).coerceIn(0, source.cols() - 1)
+        val y = (bounds.y + insetY).coerceIn(0, source.rows() - 1)
+        val w = (bounds.width - insetX * 2).coerceAtLeast(1).coerceAtMost(source.cols() - x)
+        val h = (bounds.height - insetY * 2).coerceAtLeast(1).coerceAtMost(source.rows() - y)
+        val crop = source.submat(Rect(x, y, w, h))
+        val resized = Mat()
+        Imgproc.resize(crop, resized, Size(24.0, 24.0))
+        crop.release()
+        return resized
+    }
+
+    private fun normalizedDifference(a: Mat, b: Mat): Double {
+        val diff = Mat()
+        Core.absdiff(a, b, diff)
+        val mean = Core.mean(diff)
+        diff.release()
+        return mean.`val`.take(3).average() / 255.0
+    }
+
     private fun buildSlots(rects: List<Rect>, width: Int, height: Int): Boolean {
         if (rects.size < 4) return false
-
-        // Use the dominant card size to reject isolated purple UI decorations.
-        val areas = rects.map { it.width * it.height }.sorted()
-        val medianArea = areas[areas.size / 2].toDouble()
-        val medianW = rects.map { it.width }.sorted()[rects.size / 2].toDouble()
-        val medianH = rects.map { it.height }.sorted()[rects.size / 2].toDouble()
-        val sizeMatched = rects.filter {
-            val area = it.width * it.height.toDouble()
-            val ratio = it.width.toDouble() / max(1, it.height)
-            area in (medianArea * 0.55)..(medianArea * 1.8) &&
-                abs(it.width - medianW) <= medianW * 0.35 &&
-                abs(it.height - medianH) <= medianH * 0.35 &&
-                ratio in 0.42..2.20
+        // Find the strongest repeated width/height cluster; nested edges are collapsed.
+        var bestCluster = emptyList<Rect>()
+        for (seed in rects.sortedByDescending { it.width * it.height }) {
+            val cluster = rects.filter { candidate ->
+                abs(candidate.width - seed.width) <= seed.width * 0.30 &&
+                    abs(candidate.height - seed.height) <= seed.height * 0.30
+            }
+            if (cluster.size > bestCluster.size) bestCluster = cluster
         }
-        if (sizeMatched.size < 4) return false
+        if (bestCluster.size < 4) return false
 
-        // Suppress duplicate contours by center distance, retaining the largest.
         val unique = ArrayList<Rect>()
-        for (r in sizeMatched.sortedByDescending { it.width * it.height }) {
-            val cx = r.x + r.width / 2.0
-            val cy = r.y + r.height / 2.0
+        for (r in bestCluster.sortedByDescending { it.width * it.height }) {
             val duplicate = unique.any { kept ->
+                val cx = r.x + r.width / 2.0
+                val cy = r.y + r.height / 2.0
                 val kx = kept.x + kept.width / 2.0
                 val ky = kept.y + kept.height / 2.0
-                val dx = cx - kx
-                val dy = cy - ky
-                kotlin.math.sqrt(dx * dx + dy * dy) < min(r.width, r.height) * 0.42
+                val closeCenter = kotlin.math.hypot(cx - kx, cy - ky) < min(r.width, r.height) * 0.28
+                val intersection = max(0, min(r.x + r.width, kept.x + kept.width) - max(r.x, kept.x)) *
+                    max(0, min(r.y + r.height, kept.y + kept.height) - max(r.y, kept.y))
+                val union = r.width * r.height + kept.width * kept.height - intersection
+                closeCenter || (union > 0 && intersection.toDouble() / union > 0.62)
             }
             if (!duplicate) unique.add(r)
         }
-        if (unique.size < 4 || unique.size > 40) return false
+        if (unique.size !in 4..40) return false
 
-        // Stable ordering gives each physical position a stable index for the round.
-        val sorted = unique.sortedWith(compareBy<Rect> { it.y + it.height / 2 }.thenBy { it.x + it.width / 2 })
+        val medianW = unique.map { it.width }.sorted()[unique.size / 2].toDouble()
+        val medianH = unique.map { it.height }.sorted()[unique.size / 2].toDouble()
+        val stable = unique.filter {
+            abs(it.width - medianW) <= medianW * 0.32 &&
+                abs(it.height - medianH) <= medianH * 0.32
+        }
+        if (stable.size < 4) return false
+
+        val sorted = stable.sortedWith(compareBy<Rect> { it.y + it.height / 2 }.thenBy { it.x + it.width / 2 })
         val rowTolerance = max(medianH, medianW) * 0.42
         val rowCenters = ArrayList<MutableList<Double>>()
         for (r in sorted) {
@@ -124,23 +170,20 @@ class GameBoardDetector {
             else row.add(cy)
         }
 
+        // Edge contours trace the perimeter; only a small margin is added.
         cachedSlots = sorted.map { r ->
-            // Purple card backs can have a slightly inset contour after masking.
-            // Expand the detected rectangle so the overlay surrounds the whole card,
-            // not only its inner colored area. Keep the expansion proportional in landscape too.
-            val padX = (r.width * 0.14).toInt()
-            val padY = (r.height * 0.14).toInt()
+            val padX = (r.width * 0.025).toInt()
+            val padY = (r.height * 0.025).toInt()
             val left = (r.x - padX).coerceIn(0, width - 1)
             val top = (r.y - padY).coerceIn(0, height - 1)
             val right = (r.x + r.width + padX).coerceIn(left + 1, width)
             val bottom = (r.y + r.height + padY).coerceIn(top + 1, height)
-            Slot(Point(left + (right - left) / 2.0, top + (bottom - top) / 2.0),
-                Rect(left, top, right - left, bottom - top))
+            Slot(Point((left + right) / 2.0, (top + bottom) / 2.0), Rect(left, top, right - left, bottom - top))
         }
         cachedRows = rowCenters.size
-        cachedColumns = (rowCenters.maxOfOrNull { row ->
+        cachedColumns = rowCenters.maxOfOrNull { row ->
             sorted.count { r -> abs((r.y + r.height / 2.0) - row.average()) <= rowTolerance }
-        } ?: 0)
+        } ?: 0
         cachedWidth = width
         cachedHeight = height
         return true
