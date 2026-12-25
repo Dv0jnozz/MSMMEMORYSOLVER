@@ -20,6 +20,7 @@ class GameBoardDetector {
     private var cachedWidth = 0
     private var cachedHeight = 0
     private val faceDownReference = HashMap<Int, Mat>()
+    private var invalidLayoutFrames = 0
 
     fun reset() {
         faceDownReference.values.forEach { it.release() }
@@ -29,6 +30,7 @@ class GameBoardDetector {
         cachedRows = 0
         cachedWidth = 0
         cachedHeight = 0
+        invalidLayoutFrames = 0
     }
 
     fun detect(bitmap: Bitmap): Board? {
@@ -77,22 +79,39 @@ class GameBoardDetector {
             val hadLayout = oldSlots.size >= 4 && oldWidth == bitmap.width && oldHeight == bitmap.height
             val proposed = buildSlots(candidates, bitmap.width, bitmap.height)
             if (!proposed) {
+                invalidLayoutFrames++
+                // Never keep drawing or sampling the previous level indefinitely.
+                // A few missed frames are tolerated, but a sustained layout change
+                // invalidates all cached positions and their face-down references.
+                if (invalidLayoutFrames >= 4) {
+                    faceDownReference.values.forEach { it.release() }
+                    faceDownReference.clear()
+                    cachedSlots = emptyList()
+                    cachedColumns = 0
+                    cachedRows = 0
+                    cachedWidth = 0
+                    cachedHeight = 0
+                    return null
+                }
                 cachedSlots = oldSlots
                 cachedColumns = oldColumns
                 cachedRows = oldRows
                 cachedWidth = oldWidth
                 cachedHeight = oldHeight
                 if (!hadLayout) return null
-            } else if (hadLayout && sameGeometry(oldSlots, cachedSlots)) {
+            } else {
+                invalidLayoutFrames = 0
+                if (hadLayout && sameGeometry(oldSlots, cachedSlots)) {
                 // Keep stable coordinates while contours jitter by a few pixels.
                 cachedSlots = oldSlots
                 cachedColumns = oldColumns
                 cachedRows = oldRows
-            } else if (hadLayout || oldSlots.isNotEmpty()) {
-                // A new count, resolution or materially different card geometry
-                // invalidates per-position face-down samples from the previous grid.
-                faceDownReference.values.forEach { it.release() }
-                faceDownReference.clear()
+                } else if (hadLayout || oldSlots.isNotEmpty()) {
+                    // A new count, resolution or materially different card geometry
+                    // invalidates per-position face-down samples from the previous grid.
+                    faceDownReference.values.forEach { it.release() }
+                    faceDownReference.clear()
+                }
             }
             if (cachedSlots.size < 4) return null
 
