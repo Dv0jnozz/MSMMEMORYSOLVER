@@ -44,7 +44,7 @@ class ScreenCaptureService : Service() {
             val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastFrameAt < 160) return@setOnImageAvailableListener
+                if (now - lastFrameAt < 60) return@setOnImageAvailableListener
                 lastFrameAt = now
                 val plane = image.planes[0]
                 val buffer = plane.buffer
