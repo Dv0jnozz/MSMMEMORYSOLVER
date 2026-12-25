@@ -116,7 +116,7 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     params.x = startX + (event.rawX - touchX).toInt()
                     params.y = startY + (event.rawY - touchY).toInt()
-                    windowManager.updateViewLayout(panel, params)
+                    panel?.let { windowManager.updateViewLayout(it, params) }
                     return true
                 }
             }
@@ -124,7 +124,7 @@ class OverlayService : Service() {
         }
     }
 
-    private inner class ReticleView : View(this) {
+    private inner class ReticleView : View(this@OverlayService) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.GREEN
             strokeWidth = 3f
