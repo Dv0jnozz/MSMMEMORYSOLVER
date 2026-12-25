@@ -1,10 +1,12 @@
-
 name: Build MSM Memory Solver APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, 'fix/**']
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -19,6 +21,16 @@ jobs:
 
       - name: Extract project
         run: unzip -o MSMMemorySolver-GitHub.zip
+
+      - name: Publish extracted source to working branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MSMMemorySolver
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: expose extracted Android source for maintenance"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
