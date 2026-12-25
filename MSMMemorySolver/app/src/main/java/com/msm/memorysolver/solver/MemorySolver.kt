@@ -187,7 +187,7 @@ class MemorySolver {
                 // Wait for the flip animation to settle before sampling the monster icon.
                 val now = android.os.SystemClock.elapsedRealtime()
                 val openedAt = pendingOpenedAt.getOrPut(card.index) { now }
-                if (now - openedAt < 120L) continue
+                if (now - openedAt < 220L) continue
 
                 val signature = recognizer.signature(frame, card.bounds)
                 if (signature == null) {
@@ -233,7 +233,7 @@ class MemorySolver {
                     AppState.lastPairDescription = "$label: карточки ${match.position + 1} и ${card.index + 1}"
                     signature.release()
                     AppState.pairsFound = pairCounter
-                    setStatus("Найдена ${label.lowercase()}. Обе карточки отмечены.")
+                    setStatus("Найдена ${label.lowercase()}: карточки ${match.position + 1} и ${card.index + 1}. Обе отмечены.")
                     pairFoundThisFrame = true
                 } else {
                     val bounds = RectF(
@@ -245,6 +245,7 @@ class MemorySolver {
                     val seen = SeenCard(card.index, bounds, signature)
                     seenCards.add(seen)
                     seenAtPosition[card.index] = seen
+                    setStatus("Запомнил изображение карточки ${card.index + 1}. Всего запомнено: ${seenAtPosition.size}.")
                 }
             }
 
