@@ -49,7 +49,6 @@ class MemorySolver {
         AppState.markers = emptyList()
         clearMemory()
         detector.reset()
-        boardGeometry = ""
         AppState.log("Наблюдение остановлено. Нажатия не выполнялись.")
     }
 
