@@ -231,8 +231,8 @@ class GameBoardDetector {
         val cardRects = rows.flatMap { it.sortedBy { r -> r.x } }
             .sortedWith(compareBy<Rect> { it.y + it.height / 2 }.thenBy { it.x + it.width / 2 })
         cachedSlots = cardRects.map { r ->
-            val padX = (r.width * 0.025).toInt()
-            val padY = (r.height * 0.025).toInt()
+            val padX = (r.width * 0.055).toInt()
+            val padY = (r.height * 0.055).toInt()
             val left = (r.x - padX).coerceIn(0, width - 1)
             val top = (r.y - padY).coerceIn(0, height - 1)
             val right = (r.x + r.width + padX).coerceIn(left + 1, width)
