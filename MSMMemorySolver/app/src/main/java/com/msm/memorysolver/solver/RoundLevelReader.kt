@@ -47,7 +47,7 @@ class RoundLevelReader {
                             candidateLevel = level
                             candidateCount = 1
                         }
-                        if (candidateCount >= 2 && reportedLevel != level) {
+                        if (candidateCount >= 3 && reportedLevel != level) {
                             reportedLevel = level
                             onLevel(level)
                         }
