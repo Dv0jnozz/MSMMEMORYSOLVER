@@ -85,31 +85,35 @@ class MemorySolver {
             return
         }
         try {
-            // Read the visible level counter. Only a confirmed number change resets memory.
+            // Do not trust level text until a real, regular card grid is visible.
+            val board = detector.detect(frame) ?: run {
+                AppState.cardsDetected = 0
+                AppState.cardsRemembered = 0
+                AppState.cardsLeft = 0
+                AppState.markers = emptyList()
+                setStatus("Игровое поле не найдено. Ожидаю сетку карточек…")
+                return
+            }
+
             roundReader.scan(frame) { detectedRound ->
                 val previousRound = lastDetectedRound
                 lastDetectedRound = detectedRound
                 if (previousRound == null) {
                     AppState.level = detectedRound
-                    setStatus("Распознан уровень $detectedRound/9.")
+                    setStatus("Игровое поле подтверждено. Уровень $detectedRound/9.")
                 } else if (detectedRound != previousRound) {
                     clearMemory()
                     detector.reset()
                     hasFrameBaseline = false
-                    AppState.markers = emptyList()
-                    AppState.level = detectedRound
                     lastBoardCardCount = 0
                     changedBoardCount = 0
+                    AppState.markers = emptyList()
+                    AppState.level = detectedRound
                     AppState.lastPairDescription = "Пока нет совпадений"
                     AppState.cardsDetected = 0
                     AppState.cardsRemembered = 0
-                    setStatus("Новый уровень $detectedRound/9. Память предыдущего уровня сброшена.")
+                    setStatus("Новый уровень $detectedRound/9. Повторно ищу поле.")
                 }
-            }
-
-            val board = detector.detect(frame) ?: run {
-                setStatus("Ищу игровое поле…")
-                return
             }
 
             // Fallback round transition: if OCR misses the header, a new level's
