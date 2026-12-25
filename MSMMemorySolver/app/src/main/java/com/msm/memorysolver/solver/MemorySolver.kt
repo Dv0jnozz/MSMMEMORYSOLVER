@@ -30,6 +30,7 @@ class MemorySolver {
     fun start() {
         if (AppState.running) return
         releaseMemory()
+        detector.reset()
         boardGeometry = ""
         AppState.markers = emptyList()
         AppState.running = true
@@ -45,6 +46,7 @@ class MemorySolver {
         handler.removeCallbacks(loop)
         AppState.markers = emptyList()
         releaseMemory()
+        detector.reset()
         boardGeometry = ""
         AppState.log("Наблюдение остановлено. Нажатия не выполнялись.")
     }
