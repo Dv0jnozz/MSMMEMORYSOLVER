@@ -125,10 +125,15 @@ class GameBoardDetector {
         }
 
         cachedSlots = sorted.map { r ->
-            val left = r.x.coerceIn(0, width - 1)
-            val top = r.y.coerceIn(0, height - 1)
-            val right = (r.x + r.width).coerceIn(left + 1, width)
-            val bottom = (r.y + r.height).coerceIn(top + 1, height)
+            // Purple card backs can have a slightly inset contour after masking.
+            // Expand the detected rectangle so the overlay surrounds the whole card,
+            // not only its inner colored area. Keep the expansion proportional in landscape too.
+            val padX = (r.width * 0.14).toInt()
+            val padY = (r.height * 0.14).toInt()
+            val left = (r.x - padX).coerceIn(0, width - 1)
+            val top = (r.y - padY).coerceIn(0, height - 1)
+            val right = (r.x + r.width + padX).coerceIn(left + 1, width)
+            val bottom = (r.y + r.height + padY).coerceIn(top + 1, height)
             Slot(Point(left + (right - left) / 2.0, top + (bottom - top) / 2.0),
                 Rect(left, top, right - left, bottom - top))
         }
