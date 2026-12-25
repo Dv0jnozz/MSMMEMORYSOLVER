@@ -25,7 +25,7 @@ class OverlayService : Service() {
         override fun run() {
             markerView?.invalidate()
             updatePanel()
-            if (markerView != null) handler.postDelayed(this, 180)
+            if (markerView != null) handler.postDelayed(this, 50)
         }
     }
 
@@ -72,7 +72,7 @@ class OverlayService : Service() {
 
     private fun updatePanel() {
         panel?.text = if (AppState.running) {
-            "MSM · УРОВЕНЬ ${AppState.level}/9\nНайдено пар: ${AppState.pairsFound}\nКарточек: ${AppState.cardsDetected} · Запомнено: ${AppState.cardsRemembered}\n${AppState.lastPairDescription}"
+            "MSM · УРОВЕНЬ ${AppState.level}/9\nНайдено пар: ${AppState.pairsFound}\nКарточек: ${AppState.cardsDetected} · Запомнено: ${AppState.cardsRemembered}\n${AppState.lastPairDescription}\n${AppState.status}"
         } else {
             "MSM · ПАУЗА"
         }
