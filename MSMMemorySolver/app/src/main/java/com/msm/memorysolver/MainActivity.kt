@@ -3,14 +3,15 @@ package com.msm.memorysolver
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
-import android.view.View
-import android.widget.*
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
@@ -27,7 +28,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var start: MaterialButton
     private lateinit var stop: MaterialButton
     private lateinit var solver: MemorySolver
-    private val logListener: (String) -> Unit = { message -> runOnUiThread { status.text = message; log.append("\n$message") } }
+
+    private val logListener: (String) -> Unit = { message ->
+        runOnUiThread {
+            status.text = message
+            log.append("\n$message")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,63 +43,189 @@ class MainActivity : AppCompatActivity() {
         buildUi()
         AppState.subscribe(logListener)
         refreshStats()
+
         findViewById<MaterialButton>(R.id.captureButton).setOnClickListener { requestScreenCapture() }
         findViewById<MaterialButton>(R.id.overlayButton).setOnClickListener { enableOverlay() }
         start.setOnClickListener {
-            if (AppState.latestFrame == null) { status.text="Сначала разрешите захват экрана"; requestScreenCapture() }
-            else if (!Settings.canDrawOverlays(this)) { status.text="Разреши показ поверх других приложений, затем нажми старт ещё раз."; enableOverlay() }
-            else { startService(Intent(this, OverlayService::class.java)); solver.start() }
+            if (AppState.latestFrame == null) {
+                status.text = "Сначала разреши захват экрана"
+                requestScreenCapture()
+            } else if (!Settings.canDrawOverlays(this)) {
+                status.text = "Разреши показ поверх других приложений, затем нажми старт ещё раз."
+                enableOverlay()
+            } else {
+                startService(Intent(this, OverlayService::class.java))
+                solver.start()
+            }
         }
         stop.setOnClickListener { solver.stop() }
     }
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(22,28,22,18); setBackgroundColor(0xFF100B1D.toInt()) }
-        val title = TextView(this).apply { text="MSM MEMORY SOLVER"; textSize=24f; setTextColor(0xFFF0ABFC.toInt()); gravity=Gravity.CENTER; typeface=android.graphics.Typeface.DEFAULT_BOLD }
-        root.addView(title, LinearLayout.LayoutParams(-1,60))
-        val subtitle=TextView(this).apply { text="Открывай карточки сам — приложение запоминает пары и подсвечивает следующую"; textSize=13f; setTextColor(0xFFB9A8C9.toInt()); gravity=Gravity.CENTER }
-        root.addView(subtitle)
-        status=TextView(this).apply { text=AppState.status; textSize=15f; setTextColor(0xFFFFFFFF.toInt()); setPadding(14,18,14,18) }
-        root.addView(status)
-        stats=TextView(this).apply { setTextColor(0xFFE9D5FF.toInt()); textSize=16f; setPadding(14,8,14,18) }
-        root.addView(stats)
-        val capture=button("1 · Разрешить захват экрана"); capture.id=R.id.captureButton; root.addView(capture,lp())
-        val access=button("Специальные возможности не нужны"); access.isEnabled=false; root.addView(access,lp())
-        val overlay=button("Плавающая панель (необязательно)"); overlay.id=R.id.overlayButton; root.addView(overlay,lp())
-        start=button("НАЧАТЬ ПОДСКАЗКИ").apply { setBackgroundColor(0xFF7E22CE.toInt()) }; root.addView(start,lp(58))
-        stop=button("ОСТАНОВИТЬ").apply { setBackgroundColor(0xFF9F1239.toInt()) }; root.addView(stop,lp(52))
-        val guide=TextView(this).apply {
-            text="Цветная рамка появляется после того, как ты сам откроешь карточку. Приложение только наблюдает и ничего не нажимает."
-            setTextColor(0xFFE9D5FF.toInt())
-            textSize=13f
-            setPadding(0,14,0,0)
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 24, 20, 20)
+            setBackgroundColor(0xFF100B1D.toInt())
         }
-        root.addView(guide)
-        val journalTitle=TextView(this).apply { text="ЖУРНАЛ БОТА"; setTextColor(0xFFF0ABFC.toInt()); textSize=13f; setPadding(0,18,0,6) }; root.addView(journalTitle)
-        log=TextView(this).apply { text=AppState.status; setTextColor(0xFFB9A8C9.toInt()); textSize=12f; setPadding(12,10,12,10); setBackgroundColor(0xFF21152F.toInt()) }
-        val scroll=ScrollView(this).apply { addView(log) }; root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        setContentView(root)
+
+        val title = TextView(this).apply {
+            text = "MSM MEMORY SOLVER"
+            textSize = 23f
+            setTextColor(0xFFF0ABFC.toInt())
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        page.addView(title, LinearLayout.LayoutParams(-1, 48))
+
+        val subtitle = TextView(this).apply {
+            text = "Помощник для игры «Перевёртыш»"
+            textSize = 14f
+            setTextColor(0xFFB9A8C9.toInt())
+            gravity = Gravity.CENTER
+        }
+        page.addView(subtitle, LinearLayout.LayoutParams(-1, 30))
+
+        val statusCard = section()
+        val statusTitle = TextView(this).apply {
+            text = "СОСТОЯНИЕ"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFFC084FC.toInt())
+        }
+        statusCard.addView(statusTitle)
+        status = TextView(this).apply {
+            text = AppState.status
+            textSize = 15f
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(0, 8, 0, 2)
+        }
+        statusCard.addView(status)
+        page.addView(statusCard, lp(-2))
+
+        val statsCard = section()
+        stats = TextView(this).apply {
+            textSize = 15f
+            setTextColor(0xFFE9D5FF.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(4, 6, 4, 6)
+        }
+        statsCard.addView(stats)
+        page.addView(statsCard, lp(-2))
+
+        val setupTitle = sectionTitle("ПОДКЛЮЧЕНИЕ")
+        page.addView(setupTitle, lp(28))
+        val capture = button("1. Разрешить захват экрана")
+        capture.id = R.id.captureButton
+        page.addView(capture, lp(50))
+        val overlay = button("2. Разрешить отображение поверх игры")
+        overlay.id = R.id.overlayButton
+        page.addView(overlay, lp(50))
+
+        val actionTitle = sectionTitle("УПРАВЛЕНИЕ")
+        page.addView(actionTitle, lp(34))
+        start = button("НАЧАТЬ ЗАПОМИНАНИЕ").apply {
+            setBackgroundColor(0xFF7E22CE.toInt())
+        }
+        page.addView(start, lp(56))
+        stop = button("ОСТАНОВИТЬ").apply {
+            setBackgroundColor(0xFF9F1239.toInt())
+        }
+        page.addView(stop, lp(50))
+
+        val help = TextView(this).apply {
+            text = "Как пользоваться\n1. Разреши захват экрана.\n2. Разреши отображение поверх игры.\n3. Нажми «Начать запоминание» и вернись в игру.\n4. Открывай карточки сам. Зелёная рамка появится только после найденной пары. Приложение не нажимает за тебя."
+            textSize = 13f
+            setTextColor(0xFFD8C7E8.toInt())
+            setPadding(14, 14, 14, 14)
+            setBackgroundColor(0xFF21152F.toInt())
+        }
+        page.addView(help, lp(-2))
+
+        page.addView(sectionTitle("ЖУРНАЛ СОБЫТИЙ"), lp(34))
+        log = TextView(this).apply {
+            text = AppState.status
+            setTextColor(0xFFB9A8C9.toInt())
+            textSize = 12f
+            setPadding(12, 10, 12, 10)
+            setBackgroundColor(0xFF21152F.toInt())
+        }
+        val logScroll = ScrollView(this).apply { addView(log) }
+        page.addView(logScroll, LinearLayout.LayoutParams(-1, 150))
+
+        val pageScroll = ScrollView(this).apply { addView(page) }
+        setContentView(pageScroll)
     }
-    private fun button(text:String)=MaterialButton(this).apply { this.text=text; textSize=13f; setTextColor(0xFFFFFFFF.toInt()); cornerRadius=18 }
-    private fun lp(h:Int=48)=LinearLayout.LayoutParams(-1,h).apply { bottomMargin=7 }
+
+    private fun section() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(16, 13, 16, 13)
+        setBackgroundColor(0xFF21152F.toInt())
+    }
+
+    private fun sectionTitle(value: String) = TextView(this).apply {
+        text = value
+        textSize = 11f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(0xFFC084FC.toInt())
+        setPadding(2, 8, 2, 4)
+    }
+
+    private fun button(value: String) = MaterialButton(this).apply {
+        text = value
+        textSize = 13f
+        setTextColor(0xFFFFFFFF.toInt())
+        cornerRadius = 16
+    }
+
+    private fun lp(height: Int) = LinearLayout.LayoutParams(-1, height).apply {
+        bottomMargin = 7
+    }
 
     private fun requestScreenCapture() {
-        val manager=getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        startActivityForResult(manager.createScreenCaptureIntent(),requestCapture)
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(manager.createScreenCaptureIntent(), requestCapture)
     }
+
     @Deprecated("Deprecated in Android API but still supported")
-    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
-        super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==requestCapture && resultCode==Activity.RESULT_OK && data!=null) {
-            val service=Intent(this,ScreenCaptureService::class.java).putExtra(ScreenCaptureService.EXTRA_RESULT_CODE,resultCode).putExtra(ScreenCaptureService.EXTRA_DATA,data)
-            ContextCompat.startForegroundService(this,service)
-        } else if(requestCode==requestCapture) AppState.log("Разрешение на захват отклонено")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == requestCapture && resultCode == Activity.RESULT_OK && data != null) {
+            val service = Intent(this, ScreenCaptureService::class.java)
+                .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                .putExtra(ScreenCaptureService.EXTRA_DATA, data)
+            ContextCompat.startForegroundService(this, service)
+        } else if (requestCode == requestCapture) {
+            AppState.log("Разрешение на захват отклонено")
+        }
     }
+
     private fun enableOverlay() {
-        if(!Settings.canDrawOverlays(this)) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))); return }
-        startService(Intent(this,OverlayService::class.java))
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        startService(Intent(this, OverlayService::class.java))
     }
-    private fun refreshStats() { stats.text="Уровень: ${AppState.level}/9     Найдено пар: ${AppState.pairsFound}\nОсталось карточек: ${AppState.cardsLeft}" }
-    override fun onResume() { super.onResume(); window.decorView.postDelayed(object:Runnable { override fun run(){ if(!isFinishing){ refreshStats(); window.decorView.postDelayed(this,800) } } },800) }
-    override fun onDestroy() { AppState.unsubscribe(logListener); super.onDestroy() }
+
+    private fun refreshStats() {
+        stats.text = "УРОВЕНЬ  ${AppState.level}/9       НАЙДЕНО ПАР  ${AppState.pairsFound}\nОсталось карточек: ${AppState.cardsLeft}"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        window.decorView.postDelayed(object : Runnable {
+            override fun run() {
+                if (!isFinishing) {
+                    refreshStats()
+                    window.decorView.postDelayed(this, 800)
+                }
+            }
+        }, 800)
+    }
+
+    override fun onDestroy() {
+        AppState.unsubscribe(logListener)
+        super.onDestroy()
+    }
 }
