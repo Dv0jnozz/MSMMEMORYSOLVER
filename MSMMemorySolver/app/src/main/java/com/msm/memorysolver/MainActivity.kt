@@ -145,11 +145,11 @@ class MainActivity : AppCompatActivity() {
                 if (AppState.latestFrame == null) {
                     AppState.log("Сначала разреши захват экрана")
                     requestScreenCapture()
-                } else if (!Settings.canDrawOverlays(this)) {
+                } else if (!Settings.canDrawOverlays(this@MainActivity)) {
                     AppState.log("Разреши отображение поверх других приложений")
                     enableOverlay()
                 } else {
-                    startService(Intent(this, OverlayService::class.java))
+                    startService(Intent(this@MainActivity, OverlayService::class.java))
                     solver.start()
                     refreshStats()
                 }
