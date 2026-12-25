@@ -106,19 +106,11 @@ class OverlayService : Service() {
             val fh = AppState.frameHeight
             if (fw <= 0 || fh <= 0 || width <= 0 || height <= 0) return
 
-            // Preserve the captured frame's aspect ratio. Non-uniform X/Y scaling
-            // turns square cards into flattened rectangles when window insets differ.
-            val location = IntArray(2)
-            getLocationOnScreen(location)
-            val scale = minOf(width.toFloat() / fw, height.toFloat() / fh)
-            val offsetX = (width - fw * scale) / 2f
-            val offsetY = (height - fh * scale) / 2f
+            // Capture and overlay are both full-screen surfaces. Map each axis
+            // independently to the actual overlay size; aspect-fit letterboxing
+            // displaced markers whenever Android reported slightly different bounds.
             val save = canvas.save()
-            canvas.translate(
-                offsetX - location[0] * scale,
-                offsetY - location[1] * scale
-            )
-            canvas.scale(scale, scale)
+            canvas.scale(width.toFloat() / fw, height.toFloat() / fh)
 
             // A pair has two card outlines but only one label; drawing the same
             // label over both cards caused the overlapping text seen in testing.
