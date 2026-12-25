@@ -19,6 +19,8 @@ class MemorySolver {
 
     private val detector = GameBoardDetector()
     private val recognizer = MonsterRecognizer()
+    private var roundReader = RoundLevelReader()
+    private var lastDetectedRound: Int? = null
     private val handler = Handler(Looper.getMainLooper())
     private val seenCards = ArrayList<SeenCard>()
     private val seenAtPosition = HashMap<Int, SeenCard>()
@@ -33,6 +35,8 @@ class MemorySolver {
         if (AppState.running) return
         clearMemory()
         detector.reset()
+        roundReader.reset()
+        lastDetectedRound = null
         hasFrameBaseline = false
         AppState.markers = emptyList()
         AppState.running = true
@@ -49,6 +53,9 @@ class MemorySolver {
         AppState.markers = emptyList()
         clearMemory()
         detector.reset()
+        roundReader.close()
+        roundReader = RoundLevelReader()
+        lastDetectedRound = null
         AppState.log("Наблюдение остановлено. Нажатия не выполнялись.")
     }
 
@@ -70,6 +77,23 @@ class MemorySolver {
             return
         }
         try {
+            // Read the visible level counter. Only a confirmed number change resets memory.
+            roundReader.scan(frame) { detectedRound ->
+                val previousRound = lastDetectedRound
+                lastDetectedRound = detectedRound
+                if (previousRound == null) {
+                    AppState.level = detectedRound
+                    setStatus("Распознан уровень $detectedRound/9.")
+                } else if (detectedRound != previousRound) {
+                    clearMemory()
+                    detector.reset()
+                    hasFrameBaseline = false
+                    AppState.markers = emptyList()
+                    AppState.level = detectedRound
+                    setStatus("Новый уровень $detectedRound/9. Память предыдущего уровня сброшена.")
+                }
+            }
+
             val board = detector.detect(frame) ?: run {
                 setStatus("Ищу игровое поле…")
                 return
@@ -86,14 +110,8 @@ class MemorySolver {
                 return
             }
 
-            // At a new round all cards return face-down together. Clear the previous
-            // round's pairs even when the board keeps exactly the same geometry.
-            if (pairedPositions.isNotEmpty() && currentlyFaceUp.isEmpty()) {
-                clearMemory()
-                AppState.markers = emptyList()
-                AppState.level = (AppState.level + 1).coerceAtMost(9)
-                setStatus("Новый уровень: старые метки сброшены.")
-            }
+            // A face-down board does not prove that a new round has started.
+            // The level-counter OCR callback above is the only automatic reset signal.
 
             var pairFoundThisFrame = false
             val retryFaceUp = HashSet<Int>()
