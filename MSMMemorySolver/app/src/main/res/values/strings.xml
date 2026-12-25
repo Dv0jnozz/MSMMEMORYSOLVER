@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">MSM Memory Solver</string>
+    <string name="accessibility_description">Allows MSM Memory Solver to tap game cards when automatic play is running.</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <item name="captureButton" type="id" />
+    <item name="accessButton" type="id" />
+    <item name="overlayButton" type="id" />
+</resources>
