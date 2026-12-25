@@ -37,7 +37,7 @@ class GameBoardDetector {
         val minX = xs.first(); val maxX = xs.last(); val minY = ys.first(); val maxY = ys.last()
         val cols = ((maxX-minX)/spacingX).toInt()+1
         val rows = if (ys.size > 1) ((maxY-minY)/spacingY).toInt()+1 else 1
-        if (cols !in 1..20 || rows !in 1..15 || cols*rows > 200) { src.release(); hsv.release(); mask.release(); return null }
+        if (cols !in 2..20 || rows !in 1..15 || cols*rows > 200) { src.release(); hsv.release(); mask.release(); return null }
         val grid = ArrayList<Card>()
         for (row in 0 until rows) for (col in 0 until cols) {
             val cx = minX + col*spacingX; val cy = minY + row*spacingY
