@@ -30,6 +30,8 @@ class MemorySolver {
     private val pairedLabels = HashMap<Int, String>()
     private var pairCounter = 0
     private var hasFrameBaseline = false
+    private var lastBoardCardCount = 0
+    private var changedBoardCount = 0
     private var lastStatus = ""
 
     fun start() {
@@ -39,6 +41,8 @@ class MemorySolver {
         roundReader.reset()
         lastDetectedRound = null
         hasFrameBaseline = false
+        lastBoardCardCount = 0
+        changedBoardCount = 0
         AppState.markers = emptyList()
         AppState.running = true
         AppState.level = 1
@@ -94,6 +98,8 @@ class MemorySolver {
                     hasFrameBaseline = false
                     AppState.markers = emptyList()
                     AppState.level = detectedRound
+                    lastBoardCardCount = 0
+                    changedBoardCount = 0
                     AppState.lastPairDescription = "Пока нет совпадений"
                     AppState.cardsDetected = 0
                     AppState.cardsRemembered = 0
@@ -104,6 +110,31 @@ class MemorySolver {
             val board = detector.detect(frame) ?: run {
                 setStatus("Ищу игровое поле…")
                 return
+            }
+
+            // Fallback round transition: if OCR misses the header, a new level's
+            // different card count must still clear stale counters and pair markers.
+            val count = board.cards.size
+            if (lastBoardCardCount == 0) {
+                lastBoardCardCount = count
+            } else if (count != lastBoardCardCount) {
+                changedBoardCount++
+                if (changedBoardCount >= 4) {
+                    val previousCount = lastBoardCardCount
+                    lastBoardCardCount = count
+                    changedBoardCount = 0
+                    if (lastDetectedRound == null || AppState.level <= (lastDetectedRound ?: 1)) {
+                        AppState.level = (AppState.level + 1).coerceAtMost(9)
+                    }
+                    clearMemory()
+                    hasFrameBaseline = false
+                    AppState.markers = emptyList()
+                    AppState.cardsDetected = count
+                    setStatus("Обнаружено новое поле: $previousCount → $count карточек. Статистика сброшена.")
+                    return
+                }
+            } else {
+                changedBoardCount = 0
             }
 
             AppState.cardsDetected = board.cards.size
@@ -118,8 +149,7 @@ class MemorySolver {
                 return
             }
 
-            // A face-down board does not prove that a new round has started.
-            // The level-counter OCR callback above is the only automatic reset signal.
+            // A face-down board alone is not treated as a new round.
 
             var pairFoundThisFrame = false
             for (card in board.cards) {
