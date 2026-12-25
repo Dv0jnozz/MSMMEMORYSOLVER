@@ -14,7 +14,7 @@ class RoundLevelReader {
     private var candidateLevel: Int? = null
     private var candidateCount = 0
     private var reportedLevel: Int? = null
-    private val levelPattern = Pattern.compile("([1-9])\\s*/\\s*9")
+    private val levelPattern = Pattern.compile("([1-9])\\s*[/|\\\\-:]\\s*9")
 
     fun reset() {
         lastScanAt = 0L
@@ -28,10 +28,10 @@ class RoundLevelReader {
         if (processing || now - lastScanAt < 900L) return
         lastScanAt = now
 
-        // Header is horizontally centered and occupies the upper 18% of the frame.
-        val left = (frame.width * 0.30f).toInt().coerceIn(0, frame.width - 1)
-        val width = (frame.width * 0.40f).toInt().coerceAtLeast(1).coerceAtMost(frame.width - left)
-        val height = (frame.height * 0.18f).toInt().coerceAtLeast(1).coerceAtMost(frame.height)
+        // Use a wider upper-screen crop: the counter shifts slightly across devices/UI layouts.
+        val left = (frame.width * 0.12f).toInt().coerceIn(0, frame.width - 1)
+        val width = (frame.width * 0.76f).toInt().coerceAtLeast(1).coerceAtMost(frame.width - left)
+        val height = (frame.height * 0.28f).toInt().coerceAtLeast(1).coerceAtMost(frame.height)
         val crop = try { Bitmap.createBitmap(frame, left, 0, width, height) } catch (_: Exception) { return }
         val inputBitmap = Bitmap.createScaledBitmap(crop, crop.width * 2, crop.height * 2, true)
         if (inputBitmap !== crop) crop.recycle()
