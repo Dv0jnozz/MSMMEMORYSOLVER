@@ -176,6 +176,7 @@ class MemorySolver {
             // A face-down board alone is not treated as a new round.
 
             var pairFoundThisFrame = false
+            var cardRememberedThisFrame = false
             for (card in board.cards) {
                 if (!card.faceUp) {
                     pendingOpenedAt.remove(card.index)
@@ -245,6 +246,7 @@ class MemorySolver {
                     val seen = SeenCard(card.index, bounds, signature)
                     seenCards.add(seen)
                     seenAtPosition[card.index] = seen
+                    cardRememberedThisFrame = true
                     setStatus("Запомнил изображение карточки ${card.index + 1}. Всего запомнено: ${seenAtPosition.size}.")
                 }
             }
@@ -256,7 +258,7 @@ class MemorySolver {
             AppState.cardsLeft = (board.cards.size - pairedPositions.size).coerceAtLeast(0)
             // Keep the match notification visible; the generic status used to
             // overwrite it in the same frame, making successful matches invisible.
-            if (!pairFoundThisFrame) {
+            if (!pairFoundThisFrame && !cardRememberedThisFrame) {
                 if (pairedPositions.isEmpty()) {
                     setStatus("Запомнено карточек: ${seenCards.size}. Совпадений пока нет.")
                 } else {
