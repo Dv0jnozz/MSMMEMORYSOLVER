@@ -24,6 +24,7 @@ class MemorySolver {
     private val handler = Handler(Looper.getMainLooper())
     private val identities = ArrayList<MonsterIdentity>()
     private val identityAtPosition = HashMap<Int, Int>()
+    private val faceUpLastFrame = HashSet<Int>()
     private var boardGeometry = ""
     private var lastStatus = ""
 
@@ -79,15 +80,24 @@ class MemorySolver {
             }
             if (boardGeometry.isNotEmpty() && geometry != boardGeometry) {
                 identityAtPosition.clear()
+                faceUpLastFrame.clear()
                 AppState.level = (AppState.level + 1).coerceAtMost(9)
                 AppState.markers = emptyList()
                 setStatus("Обнаружена новая раскладка. Запоминаю карточки заново.")
             }
             boardGeometry = geometry
 
+            val currentlyFaceUp = board.cards.filter { it.faceUp }.map { it.index }.toHashSet()
             for (card in board.cards) {
-                if (!card.faceUp || identityAtPosition.containsKey(card.index)) continue
+                // Learn on each real face-down -> face-up transition, including on a reused board slot.
+                if (!card.faceUp || card.index in faceUpLastFrame) continue
                 val signature = recognizer.signature(frame, card.bounds) ?: continue
+                val previousId = identityAtPosition[card.index]
+                val previousIdentity = previousId?.let { identities.getOrNull(it) }
+                if (previousIdentity != null && recognizer.similar(previousIdentity.signature, signature)) {
+                    signature.release()
+                    continue
+                }
                 val match = identities.firstOrNull { recognizer.similar(it.signature, signature) }
                 if (match != null) {
                     identityAtPosition[card.index] = match.id
@@ -99,6 +109,8 @@ class MemorySolver {
                     identityAtPosition[card.index] = id
                 }
             }
+            faceUpLastFrame.clear()
+            faceUpLastFrame.addAll(currentlyFaceUp)
 
             val markers = board.cards.mapNotNull { card ->
                 val identityId = identityAtPosition[card.index] ?: return@mapNotNull null
@@ -147,5 +159,6 @@ class MemorySolver {
         identities.forEach { it.signature.release() }
         identities.clear()
         identityAtPosition.clear()
+        faceUpLastFrame.clear()
     }
 }
