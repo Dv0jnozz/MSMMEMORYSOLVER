@@ -94,7 +94,7 @@ class OverlayService : Service() {
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f }
         private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
-            textSize = 25f
+            textSize = 18f
             style = Paint.Style.FILL
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
@@ -106,28 +106,41 @@ class OverlayService : Service() {
             val fh = AppState.frameHeight
             if (fw <= 0 || fh <= 0 || width <= 0 || height <= 0) return
 
-            // The capture is in physical screen coordinates; account for any
-            // window inset so the drawing origin matches the captured frame.
+            // Preserve the captured frame's aspect ratio. Non-uniform X/Y scaling
+            // turns square cards into flattened rectangles when window insets differ.
             val location = IntArray(2)
             getLocationOnScreen(location)
+            val scale = minOf(width.toFloat() / fw, height.toFloat() / fh)
+            val offsetX = (width - fw * scale) / 2f
+            val offsetY = (height - fh * scale) / 2f
             val save = canvas.save()
-            canvas.translate(-location[0].toFloat(), -location[1].toFloat())
-            canvas.scale(width.toFloat() / fw, height.toFloat() / fh)
+            canvas.translate(
+                offsetX - location[0] * scale,
+                offsetY - location[1] * scale
+            )
+            canvas.scale(scale, scale)
 
+            // A pair has two card outlines but only one label; drawing the same
+            // label over both cards caused the overlapping text seen in testing.
+            val drawnLabels = HashSet<String>()
             AppState.markers.forEach { marker ->
                 val r = RectF(marker.bounds)
                 val color = marker.color
-                fill.color = (color and 0x00FFFFFF) or 0x38000000
+                fill.color = (color and 0x00FFFFFF) or 0x26000000
                 stroke.color = color
-                canvas.drawRoundRect(r, 14f, 14f, fill)
-                canvas.drawRoundRect(r, 14f, 14f, stroke)
+                canvas.drawRoundRect(r, 12f, 12f, fill)
+                canvas.drawRoundRect(r, 12f, 12f, stroke)
                 val label = marker.label
-                val tw = labelPaint.measureText(label)
-                val top = (r.top - 34f).coerceAtLeast(0f)
-                labelBg.color = color
-                canvas.drawRoundRect(r.left, top, r.left + tw + 18f, top + 31f, 7f, 7f, labelBg)
-                labelPaint.color = android.graphics.Color.WHITE
-                canvas.drawText(label, r.left + 9f, top + 23f, labelPaint)
+                if (drawnLabels.add(label)) {
+                    val tw = labelPaint.measureText(label)
+                    val labelHeight = 25f
+                    val left = r.left + 3f
+                    val top = r.top + 3f
+                    labelBg.color = color
+                    canvas.drawRoundRect(left, top, left + tw + 14f, top + labelHeight, 6f, 6f, labelBg)
+                    labelPaint.color = android.graphics.Color.WHITE
+                    canvas.drawText(label, left + 7f, top + 18f, labelPaint)
+                }
             }
             canvas.restoreToCount(save)
         }
