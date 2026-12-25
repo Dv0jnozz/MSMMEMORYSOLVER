@@ -52,8 +52,8 @@ class GameBoardDetector {
                 val r = Imgproc.boundingRect(contour)
                 val rectArea = r.width.toDouble() * r.height
                 val ratio = r.width.toDouble() / max(1, r.height)
-                if (r.width < bitmap.width * 0.035 || r.height < bitmap.height * 0.055 ||
-                    rectArea < bitmap.width * bitmap.height * 0.002 ||
+                if (r.width < bitmap.width * 0.018 || r.height < bitmap.height * 0.030 ||
+                    rectArea < bitmap.width * bitmap.height * 0.0007 ||
                     rectArea > bitmap.width * bitmap.height * 0.18 ||
                     ratio !in 0.38..2.5) return@mapNotNull null
 
@@ -196,17 +196,29 @@ class GameBoardDetector {
         if (stable.size < 4) return false
 
         val sorted = stable.sortedWith(compareBy<Rect> { it.y + it.height / 2 }.thenBy { it.x + it.width / 2 })
-        val rowTolerance = max(medianH, medianW) * 0.42
-        val rowCenters = ArrayList<MutableList<Double>>()
+        // A genuine board is a repeated grid, not unrelated UI rectangles.
+        val rowTolerance = medianH * 0.38
+        val rows = ArrayList<MutableList<Rect>>()
         for (r in sorted) {
             val cy = r.y + r.height / 2.0
-            val row = rowCenters.minByOrNull { abs(it.average() - cy) }
-            if (row == null || abs(row.average() - cy) > rowTolerance) rowCenters.add(mutableListOf(cy))
-            else row.add(cy)
+            val row = rows.minByOrNull { group -> abs(group.map { it.y + it.height / 2.0 }.average() - cy) }
+            if (row == null || abs(row.map { it.y + it.height / 2.0 }.average() - cy) > rowTolerance) rows.add(mutableListOf(r))
+            else row.add(r)
         }
+        if (rows.size < 2 || rows.any { it.size < 2 }) return false
+        val columnCount = rows.maxOf { it.size }
+        if (rows.any { it.size != columnCount }) return false
+        val referenceXs = rows.first().sortedBy { it.x }.map { it.x + it.width / 2.0 }
+        if (rows.drop(1).any { row ->
+            val xs = row.sortedBy { it.x }.map { it.x + it.width / 2.0 }
+            xs.indices.any { i -> abs(xs[i] - referenceXs[i]) > medianW * 0.38 }
+        }) return false
+        val rowCenters = rows.map { it.map { r -> r.y + r.height / 2.0 }.average() }.sorted()
+        if (rowCenters.zipWithNext().any { (x, y) -> y - x < medianH * 0.65 }) return false
 
         // Edge contours trace the perimeter; only a small margin is added.
-        cachedSlots = sorted.map { r ->
+        val gridRects = rows.flatMap { it.sortedBy { r -> r.x } }.sortedWith(compareBy<Rect> { it.y + it.height / 2 }.thenBy { it.x + it.width / 2 })
+        cachedSlots = gridRects.map { r ->
             val padX = (r.width * 0.025).toInt()
             val padY = (r.height * 0.025).toInt()
             val left = (r.x - padX).coerceIn(0, width - 1)
@@ -215,10 +227,8 @@ class GameBoardDetector {
             val bottom = (r.y + r.height + padY).coerceIn(top + 1, height)
             Slot(Point((left + right) / 2.0, (top + bottom) / 2.0), Rect(left, top, right - left, bottom - top))
         }
-        cachedRows = rowCenters.size
-        cachedColumns = rowCenters.maxOfOrNull { row ->
-            sorted.count { r -> abs((r.y + r.height / 2.0) - row.average()) <= rowTolerance }
-        } ?: 0
+        cachedRows = rows.size
+        cachedColumns = columnCount
         cachedWidth = width
         cachedHeight = height
         return true
