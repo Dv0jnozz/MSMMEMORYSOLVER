@@ -61,12 +61,13 @@ class MainActivity : AppCompatActivity() {
         val overlay=button("Плавающая панель (необязательно)"); overlay.id=R.id.overlayButton; root.addView(overlay,lp())
         start=button("НАЧАТЬ ПОДСКАЗКИ").apply { setBackgroundColor(0xFF7E22CE.toInt()) }; root.addView(start,lp(58))
         stop=button("ОСТАНОВИТЬ").apply { setBackgroundColor(0xFF9F1239.toInt()) }; root.addView(stop,lp(52))
-        val speedLabel=TextView(this).apply { text="Задержка между действиями (мс): 550"; setTextColor(0xFFE9D5FF.toInt()); setPadding(0,14,0,0) }; root.addView(speedLabel)
-        val seek=SeekBar(this).apply { max=1750; progress=300 }; root.addView(seek)
-        seek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s:SeekBar?,p:Int,u:Boolean) { AppState.tapDelayMs=(250+p).toLong(); speedLabel.text="Задержка между действиями (мс): ${AppState.tapDelayMs}" }
-            override fun onStartTrackingTouch(s:SeekBar?) {}; override fun onStopTrackingTouch(s:SeekBar?) {}
-        })
+        val guide=TextView(this).apply {
+            text="Цветная рамка появляется после того, как ты сам откроешь карточку. Приложение только наблюдает и ничего не нажимает."
+            setTextColor(0xFFE9D5FF.toInt())
+            textSize=13f
+            setPadding(0,14,0,0)
+        }
+        root.addView(guide)
         val journalTitle=TextView(this).apply { text="ЖУРНАЛ БОТА"; setTextColor(0xFFF0ABFC.toInt()); textSize=13f; setPadding(0,18,0,6) }; root.addView(journalTitle)
         log=TextView(this).apply { text=AppState.status; setTextColor(0xFFB9A8C9.toInt()); textSize=12f; setPadding(12,10,12,10); setBackgroundColor(0xFF21152F.toInt()) }
         val scroll=ScrollView(this).apply { addView(log) }; root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
