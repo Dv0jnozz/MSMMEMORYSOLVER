@@ -48,7 +48,7 @@ class GameBoardDetector {
                 val area = r.width * r.height
                 val ratio = r.width.toDouble() / max(1, r.height)
                 if (area > bitmap.width * bitmap.height * 0.0015 &&
-                    area < bitmap.width * bitmap.height * 0.04 && ratio in 0.72..1.30) r else null
+                    area < bitmap.width * bitmap.height * 0.12 && ratio in 0.42..2.20) r else null
             }.sortedByDescending { it.width * it.height }
 
             val cachedValid = cachedSlots.isNotEmpty() &&
@@ -80,7 +80,7 @@ class GameBoardDetector {
     }
 
     private fun buildSlots(rects: List<Rect>, width: Int, height: Int): Boolean {
-        if (rects.size < 6) return false
+        if (rects.size < 4) return false
 
         // Use the dominant card size to reject isolated purple UI decorations.
         val areas = rects.map { it.width * it.height }.sorted()
@@ -93,9 +93,9 @@ class GameBoardDetector {
             area in (medianArea * 0.55)..(medianArea * 1.8) &&
                 abs(it.width - medianW) <= medianW * 0.35 &&
                 abs(it.height - medianH) <= medianH * 0.35 &&
-                ratio in 0.72..1.30
+                ratio in 0.42..2.20
         }
-        if (sizeMatched.size < 6) return false
+        if (sizeMatched.size < 4) return false
 
         // Suppress duplicate contours by center distance, retaining the largest.
         val unique = ArrayList<Rect>()
@@ -107,15 +107,15 @@ class GameBoardDetector {
                 val ky = kept.y + kept.height / 2.0
                 val dx = cx - kx
                 val dy = cy - ky
-                kotlin.math.sqrt(dx * dx + dy * dy) < min(r.width, r.height) * 0.48
+                kotlin.math.sqrt(dx * dx + dy * dy) < min(r.width, r.height) * 0.42
             }
             if (!duplicate) unique.add(r)
         }
-        if (unique.size < 6 || unique.size > 40) return false
+        if (unique.size < 4 || unique.size > 40) return false
 
         // Stable ordering gives each physical position a stable index for the round.
         val sorted = unique.sortedWith(compareBy<Rect> { it.y + it.height / 2 }.thenBy { it.x + it.width / 2 })
-        val rowTolerance = medianH * 0.48
+        val rowTolerance = max(medianH, medianW) * 0.42
         val rowCenters = ArrayList<MutableList<Double>>()
         for (r in sorted) {
             val cy = r.y + r.height / 2.0
