@@ -26,14 +26,14 @@ class MemorySolver {
     private val pairedPositions = HashMap<Int, RectF>()
     private val pairedLabels = HashMap<Int, String>()
     private var pairCounter = 0
-    private var boardGeometry = ""
+    private var hasFrameBaseline = false
     private var lastStatus = ""
 
     fun start() {
         if (AppState.running) return
         clearMemory()
         detector.reset()
-        boardGeometry = ""
+        hasFrameBaseline = false
         AppState.markers = emptyList()
         AppState.running = true
         AppState.level = 1
@@ -76,18 +76,16 @@ class MemorySolver {
                 return
             }
 
-            val geometry = board.cards.joinToString("|") {
-                "${it.bounds.x},${it.bounds.y},${it.bounds.width},${it.bounds.height}"
-            }
-            if (boardGeometry.isNotEmpty() && geometry != boardGeometry) {
-                clearMemory()
-                AppState.markers = emptyList()
-                AppState.level = (AppState.level + 1).coerceAtMost(9)
-                setStatus("Обнаружена новая раскладка. Начинаю запоминать заново.")
-            }
-            boardGeometry = geometry
-
             val currentlyFaceUp = board.cards.filter { it.faceUp }.map { it.index }.toHashSet()
+
+            // The first detected frame is only a baseline. Do not treat cards that
+            // were already classified face-up at startup as newly opened by the player.
+            if (!hasFrameBaseline) {
+                faceUpLastFrame.addAll(currentlyFaceUp)
+                hasFrameBaseline = true
+                setStatus("Поле найдено. Нажми первую карточку — начну запоминать.")
+                return
+            }
 
             // At a new round all cards return face-down together. Clear the previous
             // round's pairs even when the board keeps exactly the same geometry.
