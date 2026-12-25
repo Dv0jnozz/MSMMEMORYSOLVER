@@ -36,6 +36,9 @@ object AppState {
     @Volatile var level: Int = 1
     @Volatile var pairsFound: Int = 0
     @Volatile var cardsLeft: Int = 0
+    @Volatile var cardsDetected: Int = 0
+    @Volatile var cardsRemembered: Int = 0
+    @Volatile var lastPairDescription: String = "Пока нет совпадений"
     @Volatile var status: String = "Ожидание подключения"
 
     private val listeners = CopyOnWriteArrayList<(String) -> Unit>()
