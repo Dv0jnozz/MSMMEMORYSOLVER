@@ -91,7 +91,7 @@ class MainActivity : AppCompatActivity() {
         if(!Settings.canDrawOverlays(this)) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))); return }
         startService(Intent(this,OverlayService::class.java))
     }
-    private fun refreshStats() { stats.text="Уровень: ${AppState.level}/9     Найдено пар: ${AppState.pairsFound}\nОсталось карточек: ${AppState.cardsLeft}\nAccessibility: ${if(AccessibilityAutomationService.isConnected()) "подключён" else "не подключён"}" }
+    private fun refreshStats() { stats.text="Уровень: ${AppState.level}/9     Найдено пар: ${AppState.pairsFound}\nОсталось карточек: ${AppState.cardsLeft}" }
     override fun onResume() { super.onResume(); window.decorView.postDelayed(object:Runnable { override fun run(){ if(!isFinishing){ refreshStats(); window.decorView.postDelayed(this,800) } } },800) }
     override fun onDestroy() { AppState.unsubscribe(logListener); super.onDestroy() }
 }
