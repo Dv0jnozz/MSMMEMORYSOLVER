@@ -31,6 +31,7 @@ class MemorySolver {
     private var pairCounter = 0
     private var hasFrameBaseline = false
     private var lastBoardCardCount = 0
+    private var lastBoardGeometry: List<RectF> = emptyList()
     private var changedBoardCount = 0
     private var lastStatus = ""
 
@@ -42,6 +43,8 @@ class MemorySolver {
         lastDetectedRound = null
         hasFrameBaseline = false
         lastBoardCardCount = 0
+        lastBoardGeometry = emptyList()
+        AppState.boardDetected = false
         changedBoardCount = 0
         AppState.markers = emptyList()
         AppState.running = true
@@ -59,6 +62,7 @@ class MemorySolver {
         AppState.running = false
         handler.removeCallbacks(loop)
         AppState.markers = emptyList()
+        AppState.boardDetected = false
         clearMemory()
         detector.reset()
         roundReader.close()
@@ -87,13 +91,28 @@ class MemorySolver {
         try {
             // Do not trust level text until a real, regular card grid is visible.
             val board = detector.detect(frame) ?: run {
+                AppState.boardDetected = false
                 AppState.cardsDetected = 0
                 AppState.cardsRemembered = 0
                 AppState.cardsLeft = 0
                 AppState.markers = emptyList()
-                setStatus("Игровое поле не найдено. Ожидаю сетку карточек…")
+                setStatus("Игровое поле не найдено. Ожидаю карточки…")
                 return
             }
+            AppState.boardDetected = true
+
+            val geometry = board.cards.map { card ->
+                RectF(card.bounds.x.toFloat(), card.bounds.y.toFloat(),
+                    (card.bounds.x + card.bounds.width).toFloat(),
+                    (card.bounds.y + card.bounds.height).toFloat())
+            }
+            if (lastBoardGeometry.isNotEmpty() && !sameBoardGeometry(lastBoardGeometry, geometry)) {
+                clearMemory()
+                hasFrameBaseline = false
+                AppState.markers = emptyList()
+                setStatus("Раскладка изменилась. Сбрасываю данные прошлого уровня.")
+            }
+            lastBoardGeometry = geometry
 
             roundReader.scan(frame) { detectedRound ->
                 val previousRound = lastDetectedRound
@@ -245,6 +264,20 @@ class MemorySolver {
             }
         } finally {
             if (!frame.isRecycled) frame.recycle()
+        }
+    }
+
+    private fun sameBoardGeometry(old: List<RectF>, fresh: List<RectF>): Boolean {
+        if (old.size != fresh.size || old.isEmpty()) return false
+        val widths = old.map { it.width() }.sorted()
+        val reference = widths[widths.size / 2].coerceAtLeast(1f)
+        return old.indices.all { i ->
+            val a = old[i]
+            val b = fresh[i]
+            kotlin.math.abs(a.centerX() - b.centerX()) <= reference * 0.18f &&
+                kotlin.math.abs(a.centerY() - b.centerY()) <= reference * 0.18f &&
+                kotlin.math.abs(a.width() - b.width()) <= reference * 0.18f &&
+                kotlin.math.abs(a.height() - b.height()) <= reference * 0.18f
         }
     }
 
