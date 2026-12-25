@@ -95,10 +95,18 @@ class MemorySolver {
                 setStatus("Новый уровень: старые метки сброшены.")
             }
 
+            var pairFoundThisFrame = false
+            val retryFaceUp = HashSet<Int>()
+
             for (card in board.cards) {
                 if (!card.faceUp || card.index in faceUpLastFrame) continue
 
-                val signature = recognizer.signature(frame, card.bounds) ?: continue
+                // Do not consume the face-up transition until its image was actually read.
+                val signature = recognizer.signature(frame, card.bounds)
+                if (signature == null) {
+                    retryFaceUp.add(card.index)
+                    continue
+                }
                 val oldAtPosition = seenAtPosition[card.index]
 
                 if (oldAtPosition != null && recognizer.similar(oldAtPosition.signature, signature)) {
@@ -136,6 +144,7 @@ class MemorySolver {
                     signature.release()
                     AppState.pairsFound = pairCounter
                     setStatus("Найдена ${label.lowercase()}. Обе карточки отмечены.")
+                    pairFoundThisFrame = true
                 } else {
                     val bounds = RectF(
                         card.bounds.x.toFloat(),
@@ -151,15 +160,20 @@ class MemorySolver {
 
             faceUpLastFrame.clear()
             faceUpLastFrame.addAll(currentlyFaceUp)
+            faceUpLastFrame.removeAll(retryFaceUp)
 
             AppState.markers = pairedPositions.map { (position, bounds) ->
                 AppState.CardMarker(RectF(bounds), Color.GREEN, pairedLabels[position] ?: "ПАРА")
             }
             AppState.cardsLeft = (board.cards.size - seenAtPosition.size).coerceAtLeast(0)
-            if (pairedPositions.isEmpty()) {
-                setStatus("Запомнено карточек: ${seenCards.size}. Совпадений пока нет.")
-            } else {
-                setStatus("Найдено пар: ${pairCounter}. Остальные карточки запоминаю.")
+            // Keep the match notification visible; the generic status used to
+            // overwrite it in the same frame, making successful matches invisible.
+            if (!pairFoundThisFrame) {
+                if (pairedPositions.isEmpty()) {
+                    setStatus("Запомнено карточек: ${seenCards.size}. Совпадений пока нет.")
+                } else {
+                    setStatus("Найдено пар: ${pairCounter}. Остальные карточки запоминаю.")
+                }
             }
         } finally {
             if (!frame.isRecycled) frame.recycle()
