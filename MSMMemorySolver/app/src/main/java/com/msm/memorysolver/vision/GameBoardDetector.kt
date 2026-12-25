@@ -67,11 +67,31 @@ class GameBoardDetector {
                 if (points !in 4L..10L || contourArea / rectArea < 0.42) null else r
             }
 
-            val cachedValid = cachedSlots.isNotEmpty() &&
-                cachedWidth == bitmap.width && cachedHeight == bitmap.height
-            if (!cachedValid) {
-                reset()
-                if (!buildSlots(candidates, bitmap.width, bitmap.height)) return null
+            // Re-evaluate the layout continuously: later levels change card count,
+            // dimensions and spacing even though the captured screen resolution stays fixed.
+            val oldSlots = cachedSlots
+            val oldColumns = cachedColumns
+            val oldRows = cachedRows
+            val oldWidth = cachedWidth
+            val oldHeight = cachedHeight
+            val hadLayout = oldSlots.size >= 4 && oldWidth == bitmap.width && oldHeight == bitmap.height
+            val proposed = buildSlots(candidates, bitmap.width, bitmap.height)
+            if (!proposed) {
+                cachedSlots = oldSlots
+                cachedColumns = oldColumns
+                cachedRows = oldRows
+                cachedWidth = oldWidth
+                cachedHeight = oldHeight
+                if (!hadLayout) return null
+            } else if (hadLayout && sameGeometry(oldSlots, cachedSlots)) {
+                // Keep stable coordinates while contours jitter by a few pixels.
+                cachedSlots = oldSlots
+                cachedColumns = oldColumns
+                cachedRows = oldRows
+            } else if (hadLayout) {
+                // A new count or materially different card geometry means a new board.
+                faceDownReference.values.forEach { it.release() }
+                faceDownReference.clear()
             }
             if (cachedSlots.size < 4) return null
 
@@ -97,6 +117,20 @@ class GameBoardDetector {
             edges.release()
             closed.release()
             kernel.release()
+        }
+    }
+
+    private fun sameGeometry(old: List<Slot>, fresh: List<Slot>): Boolean {
+        if (old.size != fresh.size) return false
+        if (old.isEmpty()) return false
+        val reference = old.map { it.bounds.width }.sorted()[old.size / 2].toDouble()
+        return old.indices.all { i ->
+            val a = old[i].bounds
+            val b = fresh[i].bounds
+            abs(a.x - b.x) <= reference * 0.12 &&
+                abs(a.y - b.y) <= reference * 0.12 &&
+                abs(a.width - b.width) <= reference * 0.12 &&
+                abs(a.height - b.height) <= reference * 0.12
         }
     }
 
