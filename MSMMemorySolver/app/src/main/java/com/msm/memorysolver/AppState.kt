@@ -33,6 +33,7 @@ object AppState {
     }
 
     @Volatile var running: Boolean = false
+    @Volatile var boardDetected: Boolean = false
     @Volatile var level: Int = 1
     @Volatile var pairsFound: Int = 0
     @Volatile var cardsLeft: Int = 0
