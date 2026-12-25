@@ -71,7 +71,7 @@ class MemorySolver {
             } catch (e: Exception) {
                 setStatus("Ошибка распознавания: ${e.message}")
             }
-            if (AppState.running) handler.postDelayed(this, 220)
+            if (AppState.running) handler.postDelayed(this, 60)
         }
     }
 
@@ -133,7 +133,7 @@ class MemorySolver {
                 // Wait for the flip animation to settle before sampling the monster icon.
                 val now = android.os.SystemClock.elapsedRealtime()
                 val openedAt = pendingOpenedAt.getOrPut(card.index) { now }
-                if (now - openedAt < 450L) continue
+                if (now - openedAt < 120L) continue
 
                 val signature = recognizer.signature(frame, card.bounds)
                 if (signature == null) {
