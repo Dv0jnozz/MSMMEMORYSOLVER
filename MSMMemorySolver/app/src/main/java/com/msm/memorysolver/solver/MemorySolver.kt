@@ -24,7 +24,8 @@ class MemorySolver {
     private val handler = Handler(Looper.getMainLooper())
     private val seenCards = ArrayList<SeenCard>()
     private val seenAtPosition = HashMap<Int, SeenCard>()
-    private val faceUpLastFrame = HashSet<Int>()
+    private val processedFaceUp = HashSet<Int>()
+    private val pendingOpenedAt = HashMap<Int, Long>()
     private val pairedPositions = HashMap<Int, RectF>()
     private val pairedLabels = HashMap<Int, String>()
     private var pairCounter = 0
@@ -104,7 +105,7 @@ class MemorySolver {
             // The first detected frame is only a baseline. Do not treat cards that
             // were already classified face-up at startup as newly opened by the player.
             if (!hasFrameBaseline) {
-                faceUpLastFrame.addAll(currentlyFaceUp)
+                processedFaceUp.addAll(currentlyFaceUp)
                 hasFrameBaseline = true
                 setStatus("Поле найдено. Нажми первую карточку — начну запоминать.")
                 return
@@ -114,17 +115,26 @@ class MemorySolver {
             // The level-counter OCR callback above is the only automatic reset signal.
 
             var pairFoundThisFrame = false
-            val retryFaceUp = HashSet<Int>()
-
             for (card in board.cards) {
-                if (!card.faceUp || card.index in faceUpLastFrame) continue
-
-                // Do not consume the face-up transition until its image was actually read.
-                val signature = recognizer.signature(frame, card.bounds)
-                if (signature == null) {
-                    retryFaceUp.add(card.index)
+                if (!card.faceUp) {
+                    pendingOpenedAt.remove(card.index)
+                    processedFaceUp.remove(card.index)
                     continue
                 }
+                if (card.index in processedFaceUp) continue
+
+                // Wait for the flip animation to settle before sampling the monster icon.
+                val now = android.os.SystemClock.elapsedRealtime()
+                val openedAt = pendingOpenedAt.getOrPut(card.index) { now }
+                if (now - openedAt < 450L) continue
+
+                val signature = recognizer.signature(frame, card.bounds)
+                if (signature == null) {
+                    pendingOpenedAt[card.index] = now - 250L
+                    continue
+                }
+                pendingOpenedAt.remove(card.index)
+                processedFaceUp.add(card.index)
                 val oldAtPosition = seenAtPosition[card.index]
 
                 if (oldAtPosition != null && recognizer.similar(oldAtPosition.signature, signature)) {
@@ -176,10 +186,6 @@ class MemorySolver {
                 }
             }
 
-            faceUpLastFrame.clear()
-            faceUpLastFrame.addAll(currentlyFaceUp)
-            faceUpLastFrame.removeAll(retryFaceUp)
-
             AppState.markers = pairedPositions.map { (position, bounds) ->
                 AppState.CardMarker(RectF(bounds), Color.GREEN, pairedLabels[position] ?: "ПАРА")
             }
@@ -209,7 +215,8 @@ class MemorySolver {
         seenCards.forEach { it.signature.release() }
         seenCards.clear()
         seenAtPosition.clear()
-        faceUpLastFrame.clear()
+        processedFaceUp.clear()
+        pendingOpenedAt.clear()
         pairedPositions.clear()
         pairedLabels.clear()
         pairCounter = 0
