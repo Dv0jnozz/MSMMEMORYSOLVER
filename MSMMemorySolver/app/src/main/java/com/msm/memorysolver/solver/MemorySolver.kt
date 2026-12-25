@@ -44,6 +44,9 @@ class MemorySolver {
         AppState.level = 1
         AppState.pairsFound = 0
         AppState.cardsLeft = 0
+        AppState.cardsDetected = 0
+        AppState.cardsRemembered = 0
+        AppState.lastPairDescription = "Пока нет совпадений"
         AppState.log("Наблюдение включено. Открывай карточки сам.")
         handler.post(loop)
     }
@@ -91,6 +94,9 @@ class MemorySolver {
                     hasFrameBaseline = false
                     AppState.markers = emptyList()
                     AppState.level = detectedRound
+                    AppState.lastPairDescription = "Пока нет совпадений"
+                    AppState.cardsDetected = 0
+                    AppState.cardsRemembered = 0
                     setStatus("Новый уровень $detectedRound/9. Память предыдущего уровня сброшена.")
                 }
             }
@@ -100,6 +106,7 @@ class MemorySolver {
                 return
             }
 
+            AppState.cardsDetected = board.cards.size
             val currentlyFaceUp = board.cards.filter { it.faceUp }.map { it.index }.toHashSet()
 
             // The first detected frame is only a baseline. Do not treat cards that
@@ -167,8 +174,9 @@ class MemorySolver {
                     val label = "ПАРА ${++pairCounter}"
                     pairedPositions[match.position] = RectF(match.bounds)
                     pairedPositions[card.index] = currentBounds
-                    pairedLabels[match.position] = label
-                    pairedLabels[card.index] = label
+                    pairedLabels[match.position] = "$label · 1"
+                    pairedLabels[card.index] = "$label · 2"
+                    AppState.lastPairDescription = "$label: карточки ${match.position + 1} и ${card.index + 1}"
                     signature.release()
                     AppState.pairsFound = pairCounter
                     setStatus("Найдена ${label.lowercase()}. Обе карточки отмечены.")
@@ -189,7 +197,8 @@ class MemorySolver {
             AppState.markers = pairedPositions.map { (position, bounds) ->
                 AppState.CardMarker(RectF(bounds), Color.GREEN, pairedLabels[position] ?: "ПАРА")
             }
-            AppState.cardsLeft = (board.cards.size - seenAtPosition.size).coerceAtLeast(0)
+            AppState.cardsRemembered = seenAtPosition.size
+            AppState.cardsLeft = (board.cards.size - pairedPositions.size).coerceAtLeast(0)
             // Keep the match notification visible; the generic status used to
             // overwrite it in the same frame, making successful matches invisible.
             if (!pairFoundThisFrame) {
@@ -221,5 +230,8 @@ class MemorySolver {
         pairedLabels.clear()
         pairCounter = 0
         AppState.pairsFound = 0
+        AppState.cardsRemembered = 0
+        AppState.cardsLeft = 0
+        AppState.lastPairDescription = "Пока нет совпадений"
     }
 }
