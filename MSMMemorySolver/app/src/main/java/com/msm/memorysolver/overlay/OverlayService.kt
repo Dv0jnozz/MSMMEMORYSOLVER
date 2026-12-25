@@ -64,7 +64,7 @@ class OverlayService : Service() {
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = 16; y = 120 }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 16; y = 16 }
         window?.addView(panel, panelParams)
         handler.post(refresh)
         return START_STICKY
