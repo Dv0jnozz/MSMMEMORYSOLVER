@@ -37,8 +37,9 @@ class MonsterRecognizer {
 
         val gray = Mat()
         Imgproc.cvtColor(crop, gray, Imgproc.COLOR_RGBA2GRAY)
-        Imgproc.resize(gray, gray, Size(40.0, 40.0))
+        Imgproc.resize(gray, gray, Size(48.0, 48.0))
         Imgproc.GaussianBlur(gray, gray, Size(3.0, 3.0), 0.0)
+        Imgproc.equalizeHist(gray, gray)
 
         full.release()
         crop.release()
@@ -53,8 +54,11 @@ class MonsterRecognizer {
     fun similar(a: Signature, b: Signature): Boolean {
         val histDistance = Imgproc.compareHist(a.histogram, b.histogram, Imgproc.HISTCMP_BHATTACHARYYA)
         val pixelDistance = alignedPixelDistance(a.thumbnail, b.thumbnail)
-        return (histDistance < 0.25 && pixelDistance < 0.23) ||
-            (histDistance < 0.16 && pixelDistance < 0.30)
+        // The same monster can be rendered with small crop/scale differences
+        // after a card flip. Use a tolerant joint test rather than requiring two
+        // unusually strict distances at once.
+        return (histDistance < 0.34 && pixelDistance < 0.34) ||
+            (histDistance < 0.23 && pixelDistance < 0.43)
     }
 
     private fun alignedPixelDistance(a: Mat, b: Mat): Double {
