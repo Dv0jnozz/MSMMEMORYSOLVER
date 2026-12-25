@@ -14,7 +14,7 @@ class RoundLevelReader {
     private var candidateLevel: Int? = null
     private var candidateCount = 0
     private var reportedLevel: Int? = null
-    private val levelPattern = Pattern.compile("([1-9])\\s*[/|\\\\-:]\\s*9")
+    private val levelPattern = Pattern.compile("([1-9])\\s*[/|:-]\\s*9")
 
     fun reset() {
         lastScanAt = 0L
