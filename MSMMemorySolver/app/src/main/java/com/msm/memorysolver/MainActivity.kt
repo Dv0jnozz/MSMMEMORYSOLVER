@@ -37,7 +37,6 @@ class MainActivity : AppCompatActivity() {
         AppState.subscribe(logListener)
         refreshStats()
         findViewById<MaterialButton>(R.id.captureButton).setOnClickListener { requestScreenCapture() }
-        findViewById<MaterialButton>(R.id.accessButton).setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         findViewById<MaterialButton>(R.id.overlayButton).setOnClickListener { enableOverlay() }
         start.setOnClickListener {
             if (AppState.latestFrame == null) { status.text="Сначала разрешите захват экрана"; requestScreenCapture() }
