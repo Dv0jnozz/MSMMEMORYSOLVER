@@ -72,7 +72,7 @@ class OverlayService : Service() {
 
     private fun updatePanel() {
         panel?.text = if (AppState.running) {
-            "MSM · УРОВЕНЬ ${AppState.level}/9\nНайдено пар: ${AppState.pairsFound}\nКарточек: ${AppState.cardsDetected} · Запомнено: ${AppState.cardsRemembered}\n${AppState.lastPairDescription}\n${AppState.status}"
+            "MSM · ${if (AppState.boardDetected) "УРОВЕНЬ ${AppState.level}/9" else "ОЖИДАНИЕ ИГРОВОГО ПОЛЯ"}\nНайдено пар: ${AppState.pairsFound}\nКарточек: ${AppState.cardsDetected} · Запомнено: ${AppState.cardsRemembered}\n${AppState.lastPairDescription}\n${AppState.status}"
         } else {
             "MSM · ПАУЗА"
         }
