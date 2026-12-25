@@ -123,9 +123,10 @@ class MemorySolver {
                     val previousCount = lastBoardCardCount
                     lastBoardCardCount = count
                     changedBoardCount = 0
-                    if (lastDetectedRound == null || AppState.level <= (lastDetectedRound ?: 1)) {
+                    if (lastDetectedRound == null || AppState.level <= lastDetectedRound!!) {
                         AppState.level = (AppState.level + 1).coerceAtMost(9)
                     }
+                    lastDetectedRound = AppState.level
                     clearMemory()
                     hasFrameBaseline = false
                     AppState.markers = emptyList()
