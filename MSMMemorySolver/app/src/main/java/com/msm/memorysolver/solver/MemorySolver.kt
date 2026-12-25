@@ -22,8 +22,6 @@ class MemorySolver {
     private var awaitingNextLevel = false
     private var firstChoice: Int? = null
     private var secondChoice: Int? = null
-    // Latch a visible pair so the 180 ms polling loop does not restart its timer forever.
-    private var awaitingPairFlipDown = false
     private var busy = false
 
     fun start() {
@@ -82,21 +80,16 @@ class MemorySolver {
             known[card.index] = sig
         }
         if (faceUp.size >= 2) {
-            // Do not restart the wait timer on every frame while the same two cards stay open.
-            if (!awaitingPairFlipDown) {
-                val a = faceUp[0].index; val b = faceUp[1].index
-                val sa = known[a]; val sb = known[b]
-                if (sa != null && sb != null && recognizer.similar(sa,sb)) {
-                    matched.add(a); matched.add(b); AppState.pairsFound = matched.size/2
-                    AppState.log("Найдена пара ${AppState.pairsFound}. Жду закрытия карточек…")
-                } else {
-                    AppState.log("Пара не совпала. Жду, пока карточки закроются…")
-                }
-                pendingMismatchUntil = System.currentTimeMillis() + AppState.tapDelayMs.coerceAtLeast(450)
-                firstChoice = null
-                secondChoice = null
-                awaitingPairFlipDown = true
+            val a = faceUp[0].index; val b = faceUp[1].index
+            val sa = known[a]; val sb = known[b]
+            if (sa != null && sb != null && recognizer.similar(sa,sb)) {
+                matched.add(a); matched.add(b); AppState.pairsFound = matched.size/2
+                AppState.log("Найдена пара ${AppState.pairsFound}. Жду закрытия карточек…")
+            } else {
+                AppState.log("Проверяю открытые карточки…")
             }
+            pendingMismatchUntil = System.currentTimeMillis() + AppState.tapDelayMs.coerceAtLeast(450)
+            firstChoice = null; secondChoice = null
             return
         }
         if (faceUp.size == 1) {
@@ -105,7 +98,7 @@ class MemorySolver {
             if (firstChoice == null) firstChoice = visible
             if (secondChoice == null) {
                 val next = chooseSecond(visible, cards.map { it.index }.toSet())
-                if (next != null && canTap() && tapCard(cards.first { it.index == next }, board.width, board.height)) secondChoice = next
+                if (next != null && canTap()) { tapCard(cards.first { it.index == next }, board.width, board.height); secondChoice = next }
             }
             return
         }
@@ -127,13 +120,13 @@ class MemorySolver {
         }
         val pair = findKnownPair(available.map { it.index })
         if (pair != null) {
-            if (!tapCard(cards.first { it.index == pair.first }, board.width, board.height)) return
+            tapCard(cards.first { it.index == pair.first }, board.width, board.height)
             firstChoice = pair.first
             secondChoice = null
             return
         }
         val unknown = available.firstOrNull { it.index !in known } ?: available.firstOrNull()
-        if (unknown != null && tapCard(unknown, board.width, board.height)) firstChoice = unknown.index
+        if (unknown != null) { firstChoice = unknown.index; tapCard(unknown, board.width, board.height) }
     }
 
     private fun chooseSecond(exclude: Int, valid: Set<Int>): Int? {
@@ -150,16 +143,11 @@ class MemorySolver {
         return null
     }
     private fun canTap() = !busy && System.currentTimeMillis()-lastTapAt >= AppState.tapDelayMs.coerceAtLeast(250)
-    private fun tapCard(card: GameBoardDetector.Card, width: Int, height: Int): Boolean {
+    private fun tapCard(card: GameBoardDetector.Card, width: Int, height: Int) {
         val x = card.center.x.toFloat() * resourcesScaleX(width)
         val y = card.center.y.toFloat() * resourcesScaleY(height)
-        if (!AccessibilityAutomationService.tapScreen(x,y)) {
-            AppState.log("Не удалось отправить касание карточки ${card.index+1}; проверьте Accessibility")
-            return false
-        }
-        lastTapAt=System.currentTimeMillis()
-        AppState.log("Открываю карточку ${card.index+1}")
-        return true
+        if (!AccessibilityAutomationService.tapScreen(x,y)) { AppState.log("Нет AccessibilityService — включите службу специальных возможностей"); return }
+        lastTapAt=System.currentTimeMillis(); AppState.log("Открываю карточку ${card.index+1}")
     }
     // MediaProjection bitmap dimensions normally equal physical display dimensions.
     private fun resourcesScaleX(w:Int)=1f
@@ -171,6 +159,5 @@ class MemorySolver {
         firstChoice = null
         secondChoice = null
         pendingMismatchUntil = 0L
-        awaitingPairFlipDown = false
     }
 }
