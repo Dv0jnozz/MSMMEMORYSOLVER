@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">MSM Memory Solver</string>
-    <string name="accessibility_description">Allows MSM Memory Solver to tap game cards when automatic play is running.</string>
+    <string name="app_name">MSM Memory Assistant</string>
+    <string name="accessibility_description">MSM Memory Assistant observes game cards and highlights matched pairs.</string>
 </resources>
