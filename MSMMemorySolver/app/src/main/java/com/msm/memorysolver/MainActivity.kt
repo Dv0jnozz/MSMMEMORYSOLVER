@@ -289,7 +289,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshStats() {
         if (::stats.isInitialized) {
-            stats.text = "УРОВЕНЬ  ${AppState.level}/9     •     ПАРЫ  ${AppState.pairsFound}\nОсталось карточек: ${AppState.cardsLeft}"
+            stats.text = "УРОВЕНЬ  ${AppState.level}/9     •     ПАРЫ  ${AppState.pairsFound}\nПоле: ${AppState.cardsDetected} карточек • Запомнено: ${AppState.cardsRemembered}\nОсталось без пары: ${AppState.cardsLeft}\n${AppState.lastPairDescription}"
         }
     }
 
