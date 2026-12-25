@@ -8,12 +8,7 @@ import com.msm.memorysolver.AppState
 import com.msm.memorysolver.vision.GameBoardDetector
 import com.msm.memorysolver.vision.MonsterRecognizer
 
-/**
- * Passive pair-memory mode.
- * It only observes screen changes. It never injects taps or touch events.
- * Nothing is drawn for an unknown card. Both positions are marked only after
- * a second, visually matching card has been recognized.
- */
+/** Passive observer: never injects taps or touch events. */
 class MemorySolver {
     private data class SeenCard(
         val position: Int,
@@ -29,6 +24,8 @@ class MemorySolver {
     private val seenAtPosition = HashMap<Int, SeenCard>()
     private val faceUpLastFrame = HashSet<Int>()
     private val pairedPositions = HashMap<Int, RectF>()
+    private val pairedLabels = HashMap<Int, String>()
+    private var pairCounter = 0
     private var boardGeometry = ""
     private var lastStatus = ""
 
@@ -42,7 +39,7 @@ class MemorySolver {
         AppState.level = 1
         AppState.pairsFound = 0
         AppState.cardsLeft = 0
-        AppState.log("Наблюдение включено. Открывай карточки сам — метка появится только при совпадении.")
+        AppState.log("Наблюдение включено. Открывай карточки сам.")
         handler.post(loop)
     }
 
@@ -86,30 +83,37 @@ class MemorySolver {
                 clearMemory()
                 AppState.markers = emptyList()
                 AppState.level = (AppState.level + 1).coerceAtMost(9)
-                setStatus("Новая раскладка. Запоминаю пары заново.")
+                setStatus("Обнаружена новая раскладка. Начинаю запоминать заново.")
             }
             boardGeometry = geometry
 
             val currentlyFaceUp = board.cards.filter { it.faceUp }.map { it.index }.toHashSet()
 
-            // A card is considered newly opened only on a face-down -> face-up transition.
+            // At a new round all cards return face-down together. Clear the previous
+            // round's pairs even when the board keeps exactly the same geometry.
+            if (pairedPositions.isNotEmpty() && currentlyFaceUp.isEmpty()) {
+                clearMemory()
+                AppState.markers = emptyList()
+                AppState.level = (AppState.level + 1).coerceAtMost(9)
+                setStatus("Новый уровень: старые метки сброшены.")
+            }
+
             for (card in board.cards) {
                 if (!card.faceUp || card.index in faceUpLastFrame) continue
 
                 val signature = recognizer.signature(frame, card.bounds) ?: continue
                 val oldAtPosition = seenAtPosition[card.index]
 
-                // Re-opening the same card is not a new observation.
                 if (oldAtPosition != null && recognizer.similar(oldAtPosition.signature, signature)) {
                     signature.release()
                     continue
                 }
 
-                // If this slot now contains a different image, forget its old unpaired observation.
                 if (oldAtPosition != null) {
                     seenCards.remove(oldAtPosition)
                     seenAtPosition.remove(card.index)
                     pairedPositions.remove(card.index)
+                    pairedLabels.remove(card.index)
                     oldAtPosition.signature.release()
                 }
 
@@ -120,7 +124,6 @@ class MemorySolver {
                 }
 
                 if (match != null) {
-                    // Confirmed pair: only now draw the same green mark on both cards.
                     match.paired = true
                     val currentBounds = RectF(
                         card.bounds.x.toFloat(),
@@ -128,11 +131,14 @@ class MemorySolver {
                         (card.bounds.x + card.bounds.width).toFloat(),
                         (card.bounds.y + card.bounds.height).toFloat()
                     )
+                    val label = "ПАРА ${++pairCounter}"
                     pairedPositions[match.position] = RectF(match.bounds)
                     pairedPositions[card.index] = currentBounds
+                    pairedLabels[match.position] = label
+                    pairedLabels[card.index] = label
                     signature.release()
-                    AppState.pairsFound = pairedPositions.size / 2
-                    setStatus("Совпадение найдено! Обе карточки отмечены зелёным.")
+                    AppState.pairsFound = pairCounter
+                    setStatus("Найдена ${label.lowercase()}. Обе карточки отмечены.")
                 } else {
                     val bounds = RectF(
                         card.bounds.x.toFloat(),
@@ -150,13 +156,13 @@ class MemorySolver {
             faceUpLastFrame.addAll(currentlyFaceUp)
 
             AppState.markers = pairedPositions.map { (position, bounds) ->
-                AppState.CardMarker(RectF(bounds), Color.GREEN, "ПАРА")
+                AppState.CardMarker(RectF(bounds), Color.GREEN, pairedLabels[position] ?: "ПАРА")
             }
             AppState.cardsLeft = (board.cards.size - seenAtPosition.size).coerceAtLeast(0)
             if (pairedPositions.isEmpty()) {
-                setStatus("Запомнил открытые карточки: ${seenCards.size}. Пока совпадений нет — подсветки нет.")
+                setStatus("Запомнено карточек: ${seenCards.size}. Совпадений пока нет.")
             } else {
-                setStatus("Найдено пар: ${pairedPositions.size / 2}. Остальные карточки запоминаю без меток.")
+                setStatus("Найдено пар: ${pairCounter}. Остальные карточки запоминаю.")
             }
         } finally {
             if (!frame.isRecycled) frame.recycle()
@@ -176,6 +182,8 @@ class MemorySolver {
         seenAtPosition.clear()
         faceUpLastFrame.clear()
         pairedPositions.clear()
+        pairedLabels.clear()
+        pairCounter = 0
         AppState.pairsFound = 0
     }
 }
