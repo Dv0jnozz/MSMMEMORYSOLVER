@@ -122,7 +122,6 @@ class OverlayService : Service() {
 
             // A pair has two card outlines but only one label; drawing the same
             // label over both cards caused the overlapping text seen in testing.
-            val drawnLabels = HashSet<String>()
             AppState.markers.forEach { marker ->
                 val r = RectF(marker.bounds)
                 val color = marker.color
@@ -131,7 +130,7 @@ class OverlayService : Service() {
                 canvas.drawRoundRect(r, 12f, 12f, fill)
                 canvas.drawRoundRect(r, 12f, 12f, stroke)
                 val label = marker.label
-                if (drawnLabels.add(label)) {
+                if (label.isNotBlank()) {
                     val tw = labelPaint.measureText(label)
                     val labelHeight = 25f
                     val left = r.left + 3f
