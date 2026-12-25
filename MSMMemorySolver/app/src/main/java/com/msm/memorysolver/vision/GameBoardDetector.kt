@@ -88,8 +88,9 @@ class GameBoardDetector {
                 cachedSlots = oldSlots
                 cachedColumns = oldColumns
                 cachedRows = oldRows
-            } else if (hadLayout) {
-                // A new count or materially different card geometry means a new board.
+            } else if (hadLayout || oldSlots.isNotEmpty()) {
+                // A new count, resolution or materially different card geometry
+                // invalidates per-position face-down samples from the previous grid.
                 faceDownReference.values.forEach { it.release() }
                 faceDownReference.clear()
             }
