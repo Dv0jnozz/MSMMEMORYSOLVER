@@ -42,8 +42,7 @@ class OverlayService : Service() {
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.START }
             window?.addView(view, params)
@@ -56,7 +55,7 @@ class OverlayService : Service() {
             setPadding(18, 12, 18, 12)
             setBackgroundColor(0xDD6B21A8.toInt())
             setOnClickListener {
-                AppState.log(if (AppState.running) "Подсветка работает. Открывай карточки вручную." else "Нажми «НАЧАТЬ ПОДСКАЗКИ» в приложении.")
+                AppState.log(if (AppState.running) "Подсказки активны. Карточки открывай вручную." else "Запусти наблюдение в приложении.")
             }
         }
         val panelParams = WindowManager.LayoutParams(
@@ -73,7 +72,7 @@ class OverlayService : Service() {
 
     private fun updatePanel() {
         panel?.text = if (AppState.running) {
-            "MSM · ЗАПОМИНАЮ\nЦветных меток: ${AppState.markers.size}"
+            "MSM · ЗАПОМИНАЮ\nНайдено пар: ${AppState.pairsFound}"
         } else {
             "MSM · ПАУЗА"
         }
@@ -105,9 +104,16 @@ class OverlayService : Service() {
             super.onDraw(canvas)
             val fw = AppState.frameWidth
             val fh = AppState.frameHeight
-            if (fw <= 0 || fh <= 0) return
+            if (fw <= 0 || fh <= 0 || width <= 0 || height <= 0) return
+
+            // The capture is in physical screen coordinates; account for any
+            // window inset so the drawing origin matches the captured frame.
+            val location = IntArray(2)
+            getLocationOnScreen(location)
             val save = canvas.save()
+            canvas.translate(-location[0].toFloat(), -location[1].toFloat())
             canvas.scale(width.toFloat() / fw, height.toFloat() / fh)
+
             AppState.markers.forEach { marker ->
                 val r = RectF(marker.bounds)
                 val color = marker.color
